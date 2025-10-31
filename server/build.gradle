@@ -1,0 +1,37 @@
+plugins {
+    id 'java'
+    id 'war'
+}
+
+group = 'com.example.semu'
+version = '1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)   
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':common')
+
+    compileOnly 'jakarta.servlet:jakarta.servlet-api:5.0.0'
+
+    providedRuntime 'org.eclipse.jetty:jetty-servlet:11.0.24'
+
+    implementation 'org.slf4j:slf4j-api:2.0.13'
+    runtimeOnly  'org.slf4j:slf4j-simple:2.0.13'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+war {
+    archiveFileName = 'server.war'
+}

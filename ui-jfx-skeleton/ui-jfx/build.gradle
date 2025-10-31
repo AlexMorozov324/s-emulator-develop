@@ -8,16 +8,17 @@ repositories {
 }
 
 dependencies {
-    implementation "org.glassfish.jaxb:jaxb-runtime:4.0.5"
+    // נדרש כי RealEngineAdapter מייבא engine.* (שחי במודול core)
     implementation project(':core')
-}
 
-sourceSets {
-    main {
-        java {
-            srcDirs += ["../../core/src"]
-        }
-    }
+    // נדרש כי חלק מהקוד משתמש ב־DTO/Utilities של common (למשל LoginController)
+    implementation project(':common')
+
+    // נדרש ל־Json (LoginController וכו')
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    // נדרש לפרסינג JAXB אם משתמשים ב־XmlProgramParserJaxbV2 (דרך core)
+    implementation "org.glassfish.jaxb:jaxb-runtime:4.0.5"
 }
 
 java {
@@ -26,9 +27,9 @@ java {
 
 javafx {
     version = "21"
-    modules = [ 'javafx.controls', 'javafx.fxml' ] 
+    modules = ['javafx.controls', 'javafx.fxml']
 }
 
 application {
-    mainClass = 'ui.MainApp' 
+    mainClass = 'ui.MainApp'
 }

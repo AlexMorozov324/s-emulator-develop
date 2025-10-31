@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_5_0.xsd"
+         version="5.0"
+         metadata-complete="true">
+
+    <display-name>s-emulator-server</display-name>
+
+    <!-- Touch active user on every /api/* request (uses X-User header) -->
+    <filter>
+        <filter-name>user-touch</filter-name>
+        <filter-class>com.example.semu.server.filter.UserTouchFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>user-touch</filter-name>
+        <url-pattern>/api/*</url-pattern>
+    </filter-mapping>
+
+    <!-- Authorization (Bearer ...) -->
+    <filter>
+        <filter-name>auth</filter-name>
+        <filter-class>com.example.semu.server.http.AuthFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>auth</filter-name>
+        <url-pattern>/api/*</url-pattern>
+    </filter-mapping>
+
+    <!-- ping -->
+    <servlet>
+        <servlet-name>ping</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.PingServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>ping</servlet-name>
+        <url-pattern>/api/ping</url-pattern>
+    </servlet-mapping>
+
+    <!-- upload -->
+    <servlet>
+        <servlet-name>upload</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.UploadServlet</servlet-class>
+        <multipart-config>
+            <location></location>
+            <max-file-size>5242880</max-file-size>
+            <max-request-size>5242880</max-request-size>
+            <file-size-threshold>0</file-size-threshold>
+        </multipart-config>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>upload</servlet-name>
+        <url-pattern>/api/programs/upload</url-pattern>
+    </servlet-mapping>
+
+    <!-- users/active -->
+    <servlet>
+        <servlet-name>users-active</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.ActiveUsersServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>users-active</servlet-name>
+        <url-pattern>/api/users/active</url-pattern>
+    </servlet-mapping>
+
+    <!-- users/stats -->
+    <servlet>
+        <servlet-name>users-stats</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.UsersStatsServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>users-stats</servlet-name>
+        <url-pattern>/api/users/stats</url-pattern>
+    </servlet-mapping>
+
+    <!-- credits/me -->
+    <servlet>
+        <servlet-name>credits-me</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.CreditsMeServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>credits-me</servlet-name>
+        <url-pattern>/api/credits/me</url-pattern>
+    </servlet-mapping>
+
+    <!-- NEW: credits/add -->
+    <servlet>
+        <servlet-name>credits-add</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.AddCreditsServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>credits-add</servlet-name>
+        <url-pattern>/api/credits/add</url-pattern>
+    </servlet-mapping>
+
+    <!-- programs/list -->
+    <servlet>
+        <servlet-name>programs-list</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.ListProgramsServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>programs-list</servlet-name>
+        <url-pattern>/api/programs/list</url-pattern>
+    </servlet-mapping>
+
+    <!-- programs/expanded -->
+    <servlet>
+        <servlet-name>programs-expanded</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.ExpandedProgramServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>programs-expanded</servlet-name>
+        <url-pattern>/api/programs/expanded</url-pattern>
+    </servlet-mapping>
+
+    <!-- programs/execute -->
+    <servlet>
+        <servlet-name>programs-execute</servlet-name>
+        <servlet-class>com.example.semu.server.servlet.ProgramsServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>programs-execute</servlet-name>
+        <url-pattern>/api/programs/execute</url-pattern>
+    </servlet-mapping>
+
+</web-app>

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane xmlns:fx="http://javafx.com/fxml"
+            fx:controller="ui.controller.DashboardController">
+
+    <!-- Top bar -->
+    <top>
+        <HBox spacing="12" alignment="CENTER_LEFT" style="-fx-padding: 8;">
+            <children>
+                <Label fx:id="labelUser" text="User: -" style="-fx-font-weight: bold;"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label text="Available Credits:"/>
+                <Label fx:id="labelCredits" text="0" style="-fx-font-weight: bold;"/>
+                <Button fx:id="btnCharge" text="Charge Credits" onAction="#onCharge"/>
+            </children>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="10" style="-fx-padding: 12;">
+            <children>
+
+                <!-- Load file row -->
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <children>
+                        <Button fx:id="btnLoadFile" text="Load File" onAction="#onLoadFile"/>
+                        <Label text="Currently Loaded File path:"/>
+                        <TextField fx:id="txtLoadedPath" editable="false" HBox.hgrow="ALWAYS"/>
+                    </children>
+                </HBox>
+
+                <Separator/>
+
+                <!-- Two big panes: Users / Programs -->
+                <GridPane hgap="12" vgap="12">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="35"/>
+                        <ColumnConstraints percentWidth="65"/>
+                    </columnConstraints>
+
+                    <children>
+                        <!-- Available Users -->
+                        <TitledPane text="Available Users" GridPane.columnIndex="0" expanded="true">
+                            <content>
+                                <VBox spacing="8" style="-fx-padding: 8;">
+                                    <children>
+                                        <ListView fx:id="listUsers" prefHeight="220"/>
+                                        <HBox spacing="8">
+                                            <Button fx:id="btnUnselectUser" text="Unselect User" onAction="#onUnselectUser"/>
+                                        </HBox>
+                                    </children>
+                                </VBox>
+                            </content>
+                        </TitledPane>
+
+                        <!-- Available Programs -->
+                        <TitledPane text="Available Programs" GridPane.columnIndex="1" expanded="true">
+                            <content>
+                                <VBox spacing="8" style="-fx-padding: 8;">
+                                    <children>
+                                        <ListView fx:id="listPrograms" prefHeight="220"/>
+                                        <HBox spacing="8">
+                                            <Button fx:id="btnExecuteProgram" text="Execute Program" onAction="#onExecuteProgram"/>
+                                            <Button fx:id="btnRefresh" text="Refresh" onAction="#onRefresh"/>
+                                        </HBox>
+                                    </children>
+                                </VBox>
+                            </content>
+                        </TitledPane>
+
+                        <!-- Users History / Statistics -->
+                        <TitledPane text="Users History / Statistics Table"
+                                    GridPane.rowIndex="1" GridPane.columnSpan="2" expanded="true">
+                            <content>
+                                <VBox style="-fx-padding: 8;">
+                                    <children>
+                                        <TableView fx:id="statsTable" prefHeight="260">
+                                            <columns>
+                                                <TableColumn fx:id="colUser"       text="User"             prefWidth="160"/>
+                                                <TableColumn fx:id="colUpMain"     text="Uploaded Main"    prefWidth="130"/>
+                                                <TableColumn fx:id="colUpFns"      text="Uploaded Funcs"   prefWidth="140"/>
+                                                <TableColumn fx:id="colCredits"    text="Credits"          prefWidth="100"/>
+                                                <TableColumn fx:id="colRuns"       text="Runs"             prefWidth="90"/>
+                                                <TableColumn fx:id="colDebugRuns"  text="Debug Runs"       prefWidth="110"/>
+                                            </columns>
+                                        </TableView>
+                                    </children>
+                                </VBox>
+                            </content>
+                        </TitledPane>
+                    </children>
+                </GridPane>
+
+            </children>
+        </VBox>
+    </center>
+
+    <padding>
+        <Insets top="4" right="4" bottom="4" left="4"/>
+    </padding>
+</BorderPane>

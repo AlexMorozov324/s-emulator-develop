@@ -1,0 +1,1 @@
+package com.example.semu.common.dto; public class LoginRequest{ public String username; }

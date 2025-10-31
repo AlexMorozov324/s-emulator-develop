@@ -1,0 +1,1 @@
+package com.example.semu.common.util; import com.google.gson.*; public final class Json{ private static final Gson G=new GsonBuilder().disableHtmlEscaping().create(); public static Gson gson(){return G;} private Json(){} }

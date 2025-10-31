@@ -1,0 +1,1 @@
+package com.example.semu.common.dto; public class LoginResponse{ public String token; public UserDTO user; }

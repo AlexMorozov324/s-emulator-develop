@@ -1,0 +1,1 @@
+package com.example.semu.common.dto; public class UserDTO{ public String id; public String username; public long credits; }

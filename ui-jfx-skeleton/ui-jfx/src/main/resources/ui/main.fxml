@@ -58,6 +58,8 @@
                             <HBox spacing="8" alignment="CENTER_LEFT">
                                 <Label text="Program/Function:"/>
                                 <ComboBox fx:id="comboFunction" promptText="Select (optional)" prefWidth="220"/>
+                                <!-- NEW: refresh button -->
+                                <Button text="Refresh" onAction="#onRefreshPrograms"/>
                             </HBox>
 
                             <TableView fx:id="tblProgram" VBox.vgrow="ALWAYS">
@@ -136,6 +138,11 @@
                                                 <TableColumn fx:id="colVarValue" text="Value" prefWidth="120" minWidth="100"/>
                                             </columns>
                                         </TableView>
+
+                                        <!-- NEW: Back to Dashboard button -->
+                                        <HBox alignment="CENTER_RIGHT">
+                                            <Button text="Back to Dashboard" onAction="#onBackToDashboard"/>
+                                        </HBox>
 
                                     </VBox>
                                 </content>

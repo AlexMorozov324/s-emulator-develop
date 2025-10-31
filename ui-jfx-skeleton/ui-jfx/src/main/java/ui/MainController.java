@@ -4,13 +4,17 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.HBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
-import ui.engine.EngineAdapter;
-import ui.engine.RealEngineAdapter;
+import javafx.stage.Stage;
+import ui.engine.ApiClientAdapter;
+import ui.session.Session;
 
 import java.io.File;
 import java.util.*;
@@ -20,7 +24,7 @@ import java.util.stream.Collectors;
 
 public class MainController {
 
-    // ====== View Models ======
+    // ====== View Models  ======
     public static class InstructionVM {
         private final int id;
         private final String type;
@@ -46,12 +50,7 @@ public class MainController {
         private final int cycles;
         private final Map<String,Integer> varsSnapshot;
 
-        public HistoryVM(int runId,
-                         String degree,
-                         String inputsCsv,
-                         int y,
-                         int cycles,
-                         Map<String,Integer> varsSnapshot) {
+        public HistoryVM(int runId, String degree, String inputsCsv, int y, int cycles, Map<String,Integer> varsSnapshot) {
             this.runId = runId; this.degree = degree; this.inputsCsv = inputsCsv; this.y = y; this.cycles = cycles;
             this.varsSnapshot = (varsSnapshot == null) ? Map.of() : varsSnapshot;
         }
@@ -75,6 +74,8 @@ public class MainController {
     @FXML private Label lblProgramName;
     @FXML private Label lblDegree;
     @FXML private Label lblCycles;
+
+    @FXML private Label labelUser;
 
     @FXML private HBox boxInputs;
     @FXML private TextField inputX1;
@@ -115,14 +116,17 @@ public class MainController {
 
     @FXML private ProgressBar progressBar;
 
-    private final EngineAdapter engine = new RealEngineAdapter();
+    // ====== API Adapter ======
+    private final ApiClientAdapter adapter = new ApiClientAdapter();
 
-    // ====== State for dynamic inputs & changed-vars highlighting ======
+    // ====== State ======
     private final Map<String, TextField> dynamicInputs = new LinkedHashMap<>();
     private Set<Integer> lastUsedInputIndexes = new LinkedHashSet<>();
     private Map<String, Integer> prevVarsSnapshot = new HashMap<>();
-
     private static final Pattern X_TOKEN = Pattern.compile("\\bx(\\d+)\\b");
+
+    private volatile int currentDegree = 0;
+    private volatile int maxDegree = 0;
 
     // ====== lifecycle ======
     @FXML
@@ -165,47 +169,57 @@ public class MainController {
         if (comboFunction != null) {
             comboFunction.setOnAction(e -> {
                 String sel = comboFunction.getSelectionModel().getSelectedItem();
-                if (engine instanceof RealEngineAdapter rea) {
-                    rea.setSelectedProgramByName(sel);
-                }
-                refreshAll();
+                adapter.setSelectedProgramByName(sel);
+                currentDegree = 0;
+                fetchAndDisplayProgramAsync();
             });
         }
 
-        if (btnNewRun != null) {
-            btnNewRun.setOnAction(e -> onNewRun());
-        }
+        if (btnNewRun != null) btnNewRun.setOnAction(e -> onNewRun());
 
         if (tblVars != null) {
             tblVars.setRowFactory(tv -> new TableRow<>() {
                 @Override protected void updateItem(VarRow item, boolean empty) {
                     super.updateItem(item, empty);
-                    if (empty || item == null) {
-                        setStyle("");
-                    } else {
-                        Integer prev = prevVarsSnapshot.get(item.getName());
-                        if (prev == null) {
-                            setStyle("");
-                        } else if (!prev.equals(item.getValue())) {
-                            setStyle("-fx-background-color: palegreen;");
-                        } else {
-                            setStyle("");
-                        }
-                    }
+                    if (empty || item == null) { setStyle(""); return; }
+                    Integer prev = prevVarsSnapshot.get(item.getName());
+                    setStyle(prev != null && !prev.equals(item.getValue()) ? "-fx-background-color: palegreen;" : "");
                 }
             });
         }
 
-        if (lblDegree != null) {
-            lblDegree.setOnMouseClicked(e -> onDegreeClick());
-        }
+        if (lblDegree != null) lblDegree.setOnMouseClicked(e -> onDegreeClick());
 
-        refreshAll();
+        if (labelUser != null) labelUser.setText("שלום, " + Session.getInstance().getUsername());
+
+        populateFunctionCombo();
+        fetchAndDisplayProgramAsync();
     }
 
-    // ====== Menu actions ======
+    // ====== Menu / Navigation ======
     @FXML private void onLoad() { onOpenFile(); }
     @FXML private void onExit() { Platform.exit(); }
+
+    @FXML
+    private void onBackToDashboard() {
+        try {
+            Window w = getWindow();
+            if (w == null) return;
+            Parent root = FXMLLoader.load(getClass().getResource("/ui/dashboard.fxml"));
+            Stage stage = (Stage) w;
+            stage.setScene(new Scene(root, 1200, 800));
+            stage.setTitle("S-Emulator – Dashboard (" + Session.getInstance().getUsername() + ")");
+            stage.show();
+        } catch (Exception ex) {
+            showError("Failed to open Dashboard", ex);
+        }
+    }
+
+    @FXML
+    private void onRefreshPrograms() {
+        populateFunctionCombo();
+        fetchAndDisplayProgramAsync();
+    }
 
     private Window getWindow() {
         return (lblProgramName != null && lblProgramName.getScene() != null)
@@ -214,7 +228,7 @@ public class MainController {
 
     private void onOpenFile() {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Open S-Emulator program");
+        fc.setTitle("Upload S-Emulator program (XML)");
         fc.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter("XML files", "*.xml"),
                 new FileChooser.ExtensionFilter("All files", "*.*")
@@ -223,35 +237,37 @@ public class MainController {
         File file = (owner != null) ? fc.showOpenDialog(owner) : fc.showOpenDialog(null);
         if (file == null) return;
 
-        Task<Void> loadTask = new Task<>() {
+        Task<Void> uploadTask = new Task<>() {
             @Override protected Void call() throws Exception {
                 updateProgress(0, 100);
-                engine.loadProgram(file.toPath());
-                for (int p = 0; p <= 100; p += 5) {
-                    Thread.sleep(60);
+                adapter.uploadProgram(file.toPath());
+                for (int p = 0; p <= 100; p += 10) {
+                    Thread.sleep(20);
                     updateProgress(p, 100);
                 }
                 return null;
             }
         };
 
-        if (progressBar != null) progressBar.progressProperty().bind(loadTask.progressProperty());
+        if (progressBar != null) progressBar.progressProperty().bind(uploadTask.progressProperty());
         setUiLoading(true);
 
-        loadTask.setOnSucceeded(e -> {
+        uploadTask.setOnSucceeded(e -> {
             if (progressBar != null) { progressBar.progressProperty().unbind(); progressBar.setProgress(0); }
             setUiLoading(false);
+            showInfo("העלאה", "הקובץ הועלה בהצלחה");
             populateFunctionCombo();
             onNewRun();
-            refreshAll();
+            currentDegree = 0;
+            fetchAndDisplayProgramAsync();
         });
-        loadTask.setOnFailed(e -> {
+        uploadTask.setOnFailed(e -> {
             if (progressBar != null) { progressBar.progressProperty().unbind(); progressBar.setProgress(0); }
             setUiLoading(false);
-            showError("Failed to load", loadTask.getException());
+            showError("העלאה נכשלה", uploadTask.getException());
         });
 
-        new Thread(loadTask, "LoaderTask").start();
+        new Thread(uploadTask, "UploadTask").start();
     }
 
     private void setUiLoading(boolean loading) {
@@ -274,19 +290,52 @@ public class MainController {
         if (inputX2        != null) inputX2.setDisable(loading);
     }
 
-    private void refreshAll() {
+    // ====== fetch & paint ======
+    private void fetchAndDisplayProgramAsync() {
+        final String programName = adapter.getSelectedProgramName();
+
+        Task<ApiClientAdapter.ExpandedProgram> t = new Task<>() {
+            @Override protected ApiClientAdapter.ExpandedProgram call() {
+                return adapter.fetchExpanded(programName, currentDegree);
+            }
+        };
+
+        setUiLoading(true);
+
+        t.setOnSucceeded(e -> {
+            setUiLoading(false);
+            ApiClientAdapter.ExpandedProgram ep = t.getValue();
+            applyExpandedToUi(programName, ep);
+        });
+
+        t.setOnFailed(e -> {
+            setUiLoading(false);
+            applyExpandedToUi(programName, null);
+            showError("כשל בטעינת תוכנית", t.getException());
+        });
+
+        new Thread(t, "FetchExpanded").start();
+    }
+
+    private void applyExpandedToUi(String programName, ApiClientAdapter.ExpandedProgram ep) {
         int selectedIndex = -1;
-        if (tblProgram != null) {
-            selectedIndex = tblProgram.getSelectionModel().getSelectedIndex();
+        if (tblProgram != null) selectedIndex = tblProgram.getSelectionModel().getSelectedIndex();
+
+        List<InstructionVM> prog;
+        if (ep == null) {
+            maxDegree = 0;
+            currentDegree = Math.max(0, Math.min(currentDegree, maxDegree));
+            prog = Collections.emptyList();
+        } else {
+            maxDegree = Math.max(0, ep.maxDegree());
+            currentDegree = Math.max(0, Math.min(ep.degree(), maxDegree));
+            prog = ep.instructions() == null ? Collections.emptyList() : ep.instructions();
         }
 
-        // טקסטים עליונים
-        if (lblProgramName != null) lblProgramName.setText(engine.getProgramName());
-        if (lblDegree != null)      lblDegree.setText(engine.getCurrentDegree() + " / " + engine.getMaxDegree());
-        if (lblCycles != null)      lblCycles.setText(String.valueOf(engine.getCycles()));
+        if (lblProgramName != null) lblProgramName.setText(programName == null ? "(main)" : programName);
+        if (lblDegree != null)      lblDegree.setText(currentDegree + " / " + maxDegree);
+        if (lblCycles != null)      lblCycles.setText("0");
 
-        // תוכנית
-        List<InstructionVM> prog = engine.getCurrentProgram();
         if (tblProgram != null) {
             tblProgram.setItems(FXCollections.observableArrayList(prog));
             if (selectedIndex >= 0 && selectedIndex < prog.size()) {
@@ -297,17 +346,13 @@ public class MainController {
 
         buildDynamicInputsIfNeeded(prog);
 
-        // היסטוריה - לפי תוכנית/פונקציה בהקשר
-        if (tblHistory != null) tblHistory.setItems(FXCollections.observableArrayList(engine.getHistory()));
+        if (tblHistory != null) tblHistory.setItems(FXCollections.observableArrayList(Collections.emptyList()));
 
-        // משתנים
-        Map<String,Integer> vars = engine.getVariables();
+        Map<String,Integer> vars = Collections.emptyMap();
         List<VarRow> rows = vars.entrySet().stream()
                 .map(e -> new VarRow(e.getKey(), e.getValue()))
                 .collect(Collectors.toList());
-        if (tblVars != null) {
-            tblVars.setItems(FXCollections.observableArrayList(rows));
-        }
+        if (tblVars != null) tblVars.setItems(FXCollections.observableArrayList(rows));
 
         updateSummaryText(prog);
 
@@ -318,127 +363,87 @@ public class MainController {
 
         prevVarsSnapshot.clear();
         prevVarsSnapshot.putAll(vars);
+
+        if (btnExpandMinus != null) btnExpandMinus.setDisable(currentDegree <= 0 || maxDegree == 0);
+        if (btnExpandPlus  != null) btnExpandPlus.setDisable(currentDegree >= maxDegree);
     }
 
     private void populateFunctionCombo() {
         if (comboFunction == null) return;
-        if (engine instanceof RealEngineAdapter rea) {
-            List<String> items = rea.listSelectablePrograms();
-            comboFunction.setItems(FXCollections.observableArrayList(items));
-            comboFunction.getSelectionModel().select("(main)");
+        List<String> items;
+        try {
+            items = adapter.listSelectablePrograms();
+        } catch (RuntimeException ex) { items = List.of(); }
+        comboFunction.setItems(FXCollections.observableArrayList(items));
+        if (!items.isEmpty()) {
+            String cur = adapter.getSelectedProgramName();
+            if (!items.contains(cur)) {
+                comboFunction.getSelectionModel().select(items.get(0));
+                adapter.setSelectedProgramByName(items.get(0));
+            } else {
+                comboFunction.getSelectionModel().select(cur);
+            }
         } else {
-            comboFunction.setItems(FXCollections.observableArrayList("(main)"));
-            comboFunction.getSelectionModel().select("(main)");
+            comboFunction.getSelectionModel().clearSelection();
         }
     }
 
     // ====== Toolbar actions ======
-    @FXML private void onExpandMinus() { engine.expandMinus(); refreshAll(); }
-    @FXML private void onExpandPlus()  { engine.expandPlus();  refreshAll(); }
+    @FXML private void onExpandMinus() { if (currentDegree > 0) { currentDegree--; fetchAndDisplayProgramAsync(); } }
+    @FXML private void onExpandPlus()  { if (currentDegree < maxDegree) { currentDegree++; fetchAndDisplayProgramAsync(); } }
 
+    // ====== EXECUTION ======
     @FXML
     private void onRun() {
-        String csv = buildInputsCsvFromUI();
-        engine.runOnce(csv);
-        refreshAll();
+        String inputsCsv = buildInputsCsvFromUI();
+        runProgramAsync("run", inputsCsv, "Run");
     }
 
     @FXML
-    private void onShow() {
-        HistoryVM sel = (tblHistory != null) ? tblHistory.getSelectionModel().getSelectedItem() : null;
-        if (sel == null) {
-            showError("Show status", new IllegalStateException("No run selected in history."));
-            return;
-        }
+    private void onShow() { showTodo("Show status (history)"); }
 
-        Map<String,Integer> snap = sel.getVarsSnapshot();
-        if (snap == null || snap.isEmpty()) {
-            showError("Show status", new IllegalStateException("No variables snapshot stored for this run."));
-            return;
-        }
-
-        StringBuilder sb = new StringBuilder();
-        snap.forEach((k,v) -> sb.append(k).append(" = ").append(v).append("\n"));
-
-        Alert a = new Alert(Alert.AlertType.INFORMATION);
-        a.setTitle("Run #" + sel.getRunId() + " – Variables Snapshot");
-        a.setHeaderText("Degree: " + sel.getDegree() + " | Inputs: " + sel.getInputsCsv()
-                + " | y=" + sel.getY() + " | cycles=" + sel.getCycles());
-        TextArea ta = new TextArea(sb.toString());
-        ta.setEditable(false);
-        ta.setWrapText(false);
-        a.getDialogPane().setContent(ta);
-        a.getDialogPane().setMinWidth(420);
-        a.getDialogPane().setMinHeight(380);
-        a.showAndWait();
+    @FXML
+    private void onDebugStart() {
+        String inputsCsv = buildInputsCsvFromUI();
+        runProgramAsync("debug", inputsCsv, "Debug");
     }
 
-    @FXML private void onDebugStart() { engine.debugStart(); refreshAll(); }
-    @FXML private void onStep()       { engine.debugStep();  refreshAll(); }
-    @FXML private void onStop()       { engine.debugStop();  refreshAll(); }
-    @FXML private void onResume()     { engine.debugResume();refreshAll(); }
+    @FXML private void onStep()   { showTodo("DEBUG step"); }
+    @FXML private void onStop()   { showTodo("DEBUG stop"); }
+    @FXML private void onResume() { showTodo("DEBUG continue"); }
 
     @FXML
     private void onReRun() {
-        HistoryVM sel = (tblHistory != null) ? tblHistory.getSelectionModel().getSelectedItem() : null;
-        if (sel == null) {
-            showError("Re-run", new IllegalStateException("No run selected in history."));
-            return;
-        }
-
-        int targetDegree = 0;
-        try {
-            String degText = sel.getDegree();
-            targetDegree = Integer.parseInt(degText.split("/")[0].trim());
-        } catch (Exception ignored) {}
-        engine.expandToDegree(targetDegree);
-
-        onNewRun();
-
-        prefillInputsFromCsv(sel.getInputsCsv());
-
-        refreshAll();
+        String inputsCsv = buildInputsCsvFromUI();
+        runProgramAsync("run", inputsCsv, "Re-Run");
     }
 
     @FXML
     private void onNewRun() {
-        if (!dynamicInputs.isEmpty()) {
+        if (boxInputs != null && !dynamicInputs.isEmpty()) {
             dynamicInputs.values().forEach(tf -> tf.setText(""));
         } else {
             if (inputX1 != null) inputX1.clear();
             if (inputX2 != null) inputX2.clear();
         }
-
         if (lblCycles != null) lblCycles.setText("0");
-
-        if (tblVars != null) {
-            tblVars.setItems(FXCollections.observableArrayList());
-        }
+        if (tblVars != null)   tblVars.setItems(FXCollections.observableArrayList());
         prevVarsSnapshot.clear();
-
-        engine.debugStop();
-        refreshAll();
     }
 
     @FXML
     private void onDegreeClick() {
-        try {
-            TextInputDialog dlg = new TextInputDialog(String.valueOf(engine.getCurrentDegree()));
-            dlg.setTitle("Set Degree");
-            dlg.setHeaderText(null);
-            dlg.setContentText("Enter degree [0.." + engine.getMaxDegree() + "]:");
-            dlg.getEditor().setPromptText("integer");
-
-            dlg.showAndWait().ifPresent(txt -> {
-                try {
-                    int want = Integer.parseInt(txt.trim());
-                    if (want < 0) want = 0;
-                    if (want > engine.getMaxDegree()) want = engine.getMaxDegree();
-                    engine.expandToDegree(want);
-                    refreshAll();
-                } catch (Exception ignore) { }
-            });
-        } catch (Exception ignore) { }
+        TextInputDialog dlg = new TextInputDialog(Integer.toString(currentDegree));
+        dlg.setTitle("Set Degree");
+        dlg.setHeaderText(null);
+        dlg.setContentText("Enter degree [0.." + maxDegree + "]:");
+        dlg.showAndWait().ifPresent(s -> {
+            try {
+                int d = Integer.parseInt(s.trim());
+                d = Math.max(0, Math.min(d, maxDegree));
+                if (d != currentDegree) { currentDegree = d; fetchAndDisplayProgramAsync(); }
+            } catch (Exception ignored) {}
+        });
     }
 
     // ====== Summary ======
@@ -452,15 +457,7 @@ public class MainController {
 
     private void updateHistoryChain(InstructionVM selected){
         if (tblHistoryChain == null || tblProgram == null) return;
-
-        int row = tblProgram.getSelectionModel().getSelectedIndex();
-        if (row < 0){
-            tblHistoryChain.setItems(FXCollections.observableArrayList());
-            return;
-        }
-
-        List<InstructionVM> chain = engine.lineageOfRow(row);
-        tblHistoryChain.setItems(FXCollections.observableArrayList(chain));
+        tblHistoryChain.setItems(FXCollections.observableArrayList());
     }
 
     private void applyHighlight(String query) {
@@ -473,13 +470,10 @@ public class MainController {
         tblProgram.setRowFactory(tv -> new TableRow<>() {
             @Override protected void updateItem(InstructionVM item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setStyle("");
-                } else {
-                    boolean match = (item.getLabel() != null && item.getLabel().toLowerCase().contains(q))
-                                  || (item.getText()  != null && item.getText().toLowerCase().contains(q));
-                    setStyle(match ? "-fx-background-color: palegoldenrod;" : "");
-                }
+                if (empty || item == null) { setStyle(""); return; }
+                boolean match = (item.getLabel() != null && item.getLabel().toLowerCase().contains(q))
+                        || (item.getText()  != null && item.getText().toLowerCase().contains(q));
+                setStyle(match ? "-fx-background-color: palegoldenrod;" : "");
             }
         });
     }
@@ -487,25 +481,26 @@ public class MainController {
     // ====== Dynamic inputs helpers ======
     private void buildDynamicInputsIfNeeded(List<InstructionVM> prog) {
         Set<Integer> used = scanUsedInputs(prog);
-        if (used.equals(lastUsedInputIndexes)) return;
-
-        lastUsedInputIndexes = used;
-
         if (boxInputs == null) {
             if (inputX1 != null) inputX1.setPromptText("x1");
             if (inputX2 != null) inputX2.setPromptText("x2");
             return;
         }
+        if (used.equals(lastUsedInputIndexes) && !dynamicInputs.isEmpty()) return;
 
+        lastUsedInputIndexes = used;
         boxInputs.getChildren().clear();
         dynamicInputs.clear();
 
         if (used.isEmpty()) {
-            TextField tf = new TextField();
-            tf.setPromptText("x1");
-            tf.setPrefWidth(80);
-            dynamicInputs.put("x1", tf);
-            boxInputs.getChildren().add(tf);
+            for (int idx : new int[]{1,2}) {
+                String name = "x" + idx;
+                TextField tf = new TextField();
+                tf.setPromptText(name);
+                tf.setPrefWidth(80);
+                dynamicInputs.put(name, tf);
+                boxInputs.getChildren().add(tf);
+            }
             return;
         }
 
@@ -577,15 +572,22 @@ public class MainController {
     private static int xIndexOf(String xName) {
         try { return Integer.parseInt(xName.substring(1)); } catch (Exception e) { return Integer.MAX_VALUE; }
     }
-
     private static String parseIntSafeStr(String s, String def) {
         try { return Integer.toString(Integer.parseInt(s.trim())); } catch (Exception e) { return def; }
     }
 
-    // ====== Utils ======
-    private static int parseIntSafe(String s, int def) {
-        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+    // ====== Local history ======
+    private void appendLocalHistory(int degree, String inputsCsv, int y, int cycles) {
+        if (tblHistory == null) return;
+        List<HistoryVM> cur = new ArrayList<>(Optional.ofNullable(tblHistory.getItems()).orElse(FXCollections.observableArrayList()));
+        int nextId = cur.size() + 1;
+        cur.add(new HistoryVM(nextId, Integer.toString(degree), inputsCsv, y, cycles, Map.of()));
+        tblHistory.setItems(FXCollections.observableArrayList(cur));
+        tblHistory.scrollTo(cur.size() - 1);
     }
+
+    // ====== Utils ======
+    private static int parseIntSafe(String s, int def) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; } }
 
     private void showError(String title, Throwable ex) {
         Alert a = new Alert(Alert.AlertType.ERROR);
@@ -593,5 +595,48 @@ public class MainController {
         a.setHeaderText(title);
         a.setContentText(ex == null ? "" : ex.getMessage());
         a.showAndWait();
+    }
+    private void showInfo(String title, String msg) {
+        Alert a = new Alert(Alert.AlertType.INFORMATION);
+        a.setTitle(title);
+        a.setHeaderText(null);
+        a.setContentText(msg);
+        a.showAndWait();
+    }
+    private void showTodo(String what) {
+        showInfo("TODO", what + " — יחובר לשרת בשלב הבא");
+    }
+
+    // ====== Async runner (Run/Debug/Re-Run) ======
+    private void runProgramAsync(String mode, String inputsCsv, String titleForDialog) {
+        Task<ApiClientAdapter.ExecuteResult> t = new Task<>() {
+            @Override protected ApiClientAdapter.ExecuteResult call() {
+                return adapter.executeProgram(mode, inputsCsv);
+            }
+        };
+
+        setUiLoading(true);
+
+        t.setOnSucceeded(e -> {
+            setUiLoading(false);
+            ApiClientAdapter.ExecuteResult res = t.getValue();
+            if (!res.ok()) {
+                showError(titleForDialog + " failed", new RuntimeException(res.error()));
+                return;
+            }
+            if (lblCycles != null) lblCycles.setText(Integer.toString(res.cycles()));
+            appendLocalHistory(currentDegree, inputsCsv, 0, res.cycles());
+            showInfo(titleForDialog,
+                    (mode.equalsIgnoreCase("debug") ? "Debug" : "Program") +
+                    " '" + res.program() + "' executed.\nUsed " + res.cycles() +
+                    " credits.\nCredits left: " + res.creditsLeft());
+        });
+
+        t.setOnFailed(e -> {
+            setUiLoading(false);
+            showError(titleForDialog + " failed", t.getException());
+        });
+
+        new Thread(t, "Execute-" + mode).start();
     }
 }

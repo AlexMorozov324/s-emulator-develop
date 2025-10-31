@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SplitPane?>
+
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="ui.MainController">
+
+    <top>
+        <VBox spacing="6">
+            <MenuBar>
+                <Menu text="File">
+                    <MenuItem text="Load..." onAction="#onLoad"/>
+                    <SeparatorMenuItem/>
+                    <MenuItem text="Exit" onAction="#onExit"/>
+                </Menu>
+            </MenuBar>
+
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <padding><Insets top="6" right="8" bottom="6" left="8"/></padding>
+
+                <Button text="Load File" onAction="#onLoad"/>
+
+                <Label text="Currently Loaded:"/>
+                <Label fx:id="lblProgramName" style="-fx-font-weight: bold;" text="No program loaded"/>
+
+                <Pane HBox.hgrow="ALWAYS"/>
+
+                <Button fx:id="btnExpandMinus" text="Expand -" onAction="#onExpandMinus"/>
+                <Button fx:id="btnExpandPlus"  text="Expand +" onAction="#onExpandPlus"/>
+
+                <Label text="Degree:"/>
+                <Label fx:id="lblDegree" style="-fx-font-weight: bold; -fx-cursor: hand;" text="0 / 2">
+                    <tooltip>
+                        <Tooltip text="Click to set degree"/>
+                    </tooltip>
+                </Label>
+                <Label text="(click to set)"/>
+
+                <Label text="Highlight:"/>
+                <TextField fx:id="txtHighlight" promptText="label / variable" prefWidth="180"/>
+            </HBox>
+        </VBox>
+    </top>
+
+    <center>
+        <SplitPane dividerPositions="0.62">
+            <items>
+                <!-- LEFT -->
+                <ScrollPane fitToWidth="true" fitToHeight="true">
+                    <content>
+                        <VBox spacing="8">
+                            <padding><Insets top="6" right="8" bottom="6" left="8"/></padding>
+
+                            <HBox spacing="8" alignment="CENTER_LEFT">
+                                <Label text="Program/Function:"/>
+                                <ComboBox fx:id="comboFunction" promptText="Select (optional)" prefWidth="220"/>
+                                <!-- NEW: refresh button -->
+                                <Button text="Refresh" onAction="#onRefreshPrograms"/>
+                            </HBox>
+
+                            <TableView fx:id="tblProgram" VBox.vgrow="ALWAYS">
+                                <columns>
+                                    <TableColumn fx:id="colId"     text="#"           prefWidth="60"  minWidth="50"/>
+                                    <TableColumn fx:id="colType"   text="B\\S"         prefWidth="70"  minWidth="60"/>
+                                    <TableColumn fx:id="colLabel"  text="Label"        prefWidth="140" minWidth="120"/>
+                                    <TableColumn fx:id="colText"   text="Instruction"  prefWidth="700" minWidth="300"/>
+                                    <TableColumn fx:id="colCycles" text="Cycles"       prefWidth="80"  minWidth="70"/>
+                                </columns>
+                            </TableView>
+
+                            <TitledPane text="Summary:" expanded="true">
+                                <content>
+                                    <HBox spacing="8" alignment="CENTER_LEFT">
+                                        <padding><Insets top="6" right="8" bottom="6" left="8"/></padding>
+                                        <Label fx:id="lblSummary" text=""/>
+                                    </HBox>
+                                </content>
+                            </TitledPane>
+
+                            <TitledPane text="Selected Instruction History Chain" expanded="true">
+                                <content>
+                                    <TableView fx:id="tblHistoryChain">
+                                        <columns>
+                                            <TableColumn fx:id="colHCId"    text="#"           prefWidth="60"  minWidth="50"/>
+                                            <TableColumn fx:id="colHCType"  text="B\\S"         prefWidth="70"  minWidth="60"/>
+                                            <TableColumn fx:id="colHCLabel" text="Label"        prefWidth="140" minWidth="120"/>
+                                            <TableColumn fx:id="colHCText"  text="Instruction"  prefWidth="700" minWidth="300"/>
+                                        </columns>
+                                    </TableView>
+                                </content>
+                            </TitledPane>
+                        </VBox>
+                    </content>
+                </ScrollPane>
+
+                <!-- RIGHT -->
+                <ScrollPane fitToWidth="true" fitToHeight="true">
+                    <content>
+                        <VBox spacing="8" prefWidth="420">
+                            <padding><Insets top="6" right="8" bottom="6" left="6"/></padding>
+
+                            <TitledPane text="Debugger / Execution" expanded="true">
+                                <content>
+                                    <VBox spacing="10">
+                                        <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
+
+                                        <FlowPane hgap="8" vgap="8" prefWrapLength="390">
+                                            <Button fx:id="btnNewRun"     text="New Run"          onAction="#onNewRun"     prefWidth="110" mnemonicParsing="false"/>
+                                            <Button fx:id="btnRun"        text="Run"              onAction="#onRun"        prefWidth="110" mnemonicParsing="false"/>
+                                            <Button fx:id="btnDebugStart" text="Debug Start"      onAction="#onDebugStart" prefWidth="110" mnemonicParsing="false"/>
+                                            <Button fx:id="btnStep"       text="Step (F10)"       onAction="#onStep"       prefWidth="110" mnemonicParsing="false"/>
+                                            <Button fx:id="btnStop"       text="Stop"             onAction="#onStop"       prefWidth="110" mnemonicParsing="false"/>
+                                            <Button fx:id="btnResume"     text="Resume"           onAction="#onResume"     prefWidth="110" mnemonicParsing="false"/>
+                                        </FlowPane>
+
+                                        <GridPane hgap="10" vgap="8">
+                                            <columnConstraints>
+                                                <ColumnConstraints percentWidth="38"/>
+                                                <ColumnConstraints percentWidth="62"/>
+                                            </columnConstraints>
+
+                                            <Label text="Execution Inputs:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                                            <HBox fx:id="boxInputs" spacing="6" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+                                            <Label text="Cycles:" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                                            <Label fx:id="lblCycles" text="0" style="-fx-font-weight: bold;"
+                                                   GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                        </GridPane>
+
+                                        <Label text="Variables" style="-fx-font-weight: bold;"/>
+                                        <TableView fx:id="tblVars" prefHeight="220">
+                                            <columns>
+                                                <TableColumn fx:id="colVarName"  text="Name"  prefWidth="180" minWidth="120"/>
+                                                <TableColumn fx:id="colVarValue" text="Value" prefWidth="120" minWidth="100"/>
+                                            </columns>
+                                        </TableView>
+
+                                        <!-- NEW: Back to Dashboard button -->
+                                        <HBox alignment="CENTER_RIGHT">
+                                            <Button text="Back to Dashboard" onAction="#onBackToDashboard"/>
+                                        </HBox>
+
+                                    </VBox>
+                                </content>
+                            </TitledPane>
+                        </VBox>
+                    </content>
+                </ScrollPane>
+            </items>
+        </SplitPane>
+    </center>
+
+    <bottom>
+        <ScrollPane fitToWidth="true">
+            <content>
+                <VBox spacing="6">
+                    <padding><Insets top="0" right="8" bottom="8" left="8"/></padding>
+
+                    <HBox spacing="8" alignment="CENTER_LEFT">
+                        <Label text="History / Statistics" style="-fx-font-weight: bold;"/>
+                        <Pane HBox.hgrow="ALWAYS"/>
+                        <Button fx:id="btnShow"  text="Show"   onAction="#onShow"/>
+                        <Button fx:id="btnReRun" text="Re-run" onAction="#onReRun"/>
+                        <ProgressBar fx:id="progressBar" prefWidth="260" progress="0.0"/>
+                    </HBox>
+
+                    <TableView fx:id="tblHistory" prefHeight="220">
+                        <columns>
+                            <TableColumn fx:id="colRunId"     text="Run #"  prefWidth="70"  minWidth="60"/>
+                            <TableColumn fx:id="colRunDegree" text="Degree" prefWidth="80"  minWidth="70"/>
+                            <TableColumn fx:id="colRunInputs" text="Inputs" prefWidth="200" minWidth="160"/>
+                            <TableColumn fx:id="colRunY"      text="y"      prefWidth="60"  minWidth="60"/>
+                            <TableColumn fx:id="colRunCycles" text="Cycles" prefWidth="80"  minWidth="70"/>
+                        </columns>
+                    </TableView>
+                </VBox>
+            </content>
+        </ScrollPane>
+    </bottom>
+</BorderPane>

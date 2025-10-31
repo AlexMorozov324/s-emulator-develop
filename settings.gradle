@@ -1,6 +1,8 @@
 rootProject.name = "s-emulator-develop"
 
-include(":ui-jfx", ":core")
+include(":ui-jfx", ":core", ":common", ":server")
 
 project(":ui-jfx").projectDir = file("ui-jfx-skeleton/ui-jfx")
 project(":core").projectDir   = file("core")
+project(":common").projectDir = file("common")
+project(":server").projectDir = file("server")

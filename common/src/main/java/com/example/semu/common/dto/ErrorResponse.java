@@ -1,0 +1,1 @@
+package com.example.semu.common.dto; public class ErrorResponse{ public String error; public ErrorResponse(String e){this.error=e;} }
